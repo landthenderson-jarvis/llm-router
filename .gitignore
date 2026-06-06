@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.env
+.env.*
+*.db
+*.sqlite
+node_modules/
+build/
+dist/
+.DS_Store
+*.log
+router-data/
+data/

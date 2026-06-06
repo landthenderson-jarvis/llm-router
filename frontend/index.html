@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LLM Router — Control Panel</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.12.7/Recharts.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #080c10;
+      --surface:   #0d1520;
+      --border:    #1a2a3a;
+      --accent:    #00d4ff;
+      --accent2:   #ff6b35;
+      --green:     #00ff9d;
+      --yellow:    #ffd166;
+      --red:       #ff4757;
+      --muted:     #4a6278;
+      --text:      #c8dce8;
+      --heading:   #e8f4fd;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Scanline overlay */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0,212,255,0.012) 2px,
+        rgba(0,212,255,0.012) 4px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .layout { display: flex; min-height: 100vh; }
+
+    /* Sidebar */
+    .sidebar {
+      width: 220px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+    }
+
+    .logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--heading);
+      letter-spacing: -0.5px;
+    }
+    .logo-sub {
+      font-size: 10px;
+      color: var(--accent);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .nav { padding: 16px 0; flex: 1; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 20px;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      transition: all 0.15s;
+      border-left: 2px solid transparent;
+      user-select: none;
+    }
+    .nav-item:hover { color: var(--text); background: rgba(0,212,255,0.04); }
+    .nav-item.active {
+      color: var(--accent);
+      border-left-color: var(--accent);
+      background: rgba(0,212,255,0.06);
+    }
+    .nav-icon { font-size: 14px; width: 16px; text-align: center; }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid var(--border);
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .status-dot {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      margin-right: 6px;
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%,100% { opacity: 1; } 50% { opacity: 0.4; }
+    }
+
+    /* Main content */
+    .main {
+      margin-left: 220px;
+      flex: 1;
+      padding: 28px;
+      min-height: 100vh;
+    }
+
+    .page-header {
+      margin-bottom: 28px;
+    }
+    .page-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--heading);
+      letter-spacing: -0.3px;
+    }
+    .page-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+      letter-spacing: 0.5px;
+    }
+
+    /* Cards */
+    .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; margin-bottom: 24px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2,1fr); gap: 16px; margin-bottom: 24px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-bottom: 24px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.3;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--heading);
+      line-height: 1;
+    }
+    .stat-sub {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .stat-accent { color: var(--accent); }
+    .stat-green  { color: var(--green); }
+    .stat-yellow { color: var(--yellow); }
+    .stat-red    { color: var(--red); }
+
+    /* Progress bar */
+    .progress-wrap { margin-top: 12px; }
+    .progress-bar {
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.5s ease;
+    }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-weight: 500;
+    }
+    td {
+      padding: 12px 12px;
+      border-bottom: 1px solid rgba(26,42,58,0.5);
+      color: var(--text);
+    }
+    tr:hover td { background: rgba(0,212,255,0.025); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+    .badge-ollama   { background: rgba(0,255,157,0.1);  color: var(--green); }
+    .badge-anthropic{ background: rgba(0,212,255,0.1);  color: var(--accent); }
+    .badge-gemini   { background: rgba(255,209,102,0.1);color: var(--yellow); }
+    .badge-perplexity{background: rgba(255,107,53,0.1); color: var(--accent2);}
+
+    /* Provider cards */
+    .provider-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 20px;
+    }
+    .provider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .provider-name {
+      font-family: 'Syne', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--heading);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .toggle {
+      width: 36px; height: 20px;
+      background: var(--border);
+      border-radius: 10px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.2s;
+      border: none;
+    }
+    .toggle.on { background: var(--accent); }
+    .toggle::after {
+      content: '';
+      position: absolute;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: white;
+      top: 3px; left: 3px;
+      transition: transform 0.2s;
+    }
+    .toggle.on::after { transform: translateX(16px); }
+
+    .form-group { margin-bottom: 12px; }
+    .form-label {
+      display: block;
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .form-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-input:focus { border-color: var(--accent); }
+    .form-input::placeholder { color: var(--muted); }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      border: none;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: var(--bg);
+    }
+    .btn-primary:hover { opacity: 0.85; }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-danger {
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+    }
+
+    /* Chart container */
+    .chart-container { height: 200px; margin-top: 8px; }
+
+    /* API key display */
+    .key-display {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 10px 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: var(--green);
+      word-break: break-all;
+      margin: 12px 0;
+    }
+
+    /* Loading */
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+    .spinner {
+      width: 16px; height: 16px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-right: 10px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .section-title {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--heading);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .section-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .alert {
+      padding: 12px 16px;
+      border-radius: 4px;
+      font-size: 11px;
+      margin-bottom: 16px;
+      border-left: 3px solid;
+    }
+    .alert-success { background: rgba(0,255,157,0.05); border-color: var(--green); color: var(--green); }
+    .alert-error   { background: rgba(255,71,87,0.05);  border-color: var(--red);   color: var(--red); }
+    .alert-info    { background: rgba(0,212,255,0.05);  border-color: var(--accent);color: var(--accent); }
+
+    @media (max-width: 1100px) {
+      .grid-4 { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; padding: 16px; }
+      .grid-4, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const { useState, useEffect, useCallback } = React;
+const { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+        ResponsiveContainer, PieChart, Pie, Cell, Legend } = Recharts;
+
+const API_BASE = window.location.hostname === 'localhost'
+  ? 'http://localhost:8000'
+  : `${window.location.protocol}//${window.location.hostname}:8000`;
+
+const COLORS = {
+  ollama: '#00ff9d',
+  anthropic: '#00d4ff',
+  gemini: '#ffd166',
+  perplexity: '#ff6b35'
+};
+
+// ── API helpers ──────────────────────────────────────────────────────────────
+async function apiFetch(path, opts = {}) {
+  const key = localStorage.getItem('router_api_key') || 'sk-router-admin-key';
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${key}`,
+      ...(opts.headers || {})
+    }
+  });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+// ── Nav ───────────────────────────────────────────────────────────────────────
+function Nav({ page, setPage }) {
+  const items = [
+    { id: 'dashboard', icon: '◈', label: 'Dashboard' },
+    { id: 'budget',    icon: '◎', label: 'Budget' },
+    { id: 'providers', icon: '⬡', label: 'Providers' },
+    { id: 'keys',      icon: '⟡', label: 'API Keys' },
+    { id: 'test',      icon: '▷', label: 'Test Route' },
+  ];
+  return (
+    React.createElement('aside', { className: 'sidebar' },
+      React.createElement('div', { className: 'logo' },
+        React.createElement('div', { className: 'logo-title' }, 'LLM Router'),
+        React.createElement('div', { className: 'logo-sub' }, 'Control Panel')
+      ),
+      React.createElement('nav', { className: 'nav' },
+        items.map(i =>
+          React.createElement('div', {
+            key: i.id,
+            className: `nav-item ${page === i.id ? 'active' : ''}`,
+            onClick: () => setPage(i.id)
+          },
+            React.createElement('span', { className: 'nav-icon' }, i.icon),
+            i.label
+          )
+        )
+      ),
+      React.createElement('div', { className: 'sidebar-footer' },
+        React.createElement('span', { className: 'status-dot' }),
+        'API ONLINE'
+      )
+    )
+  );
+}
+
+// ── Dashboard ─────────────────────────────────────────────────────────────────
+function Dashboard() {
+  const [summary, setSummary] = useState(null);
+  const [budget, setBudget] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      apiFetch('/api/budget/summary'),
+      apiFetch('/api/budget/status'),
+    ]).then(([s, b]) => {
+      setSummary(s);
+      setBudget(b);
+      setLoading(false);
+    }).catch(() => setLoading(false));
+  }, []);
+
+  if (loading) return React.createElement('div', { className: 'loading' },
+    React.createElement('div', { className: 'spinner' }), 'LOADING...'
+  );
+
+  const providers = summary?.by_provider || {};
+  const pieData = Object.entries(providers).map(([name, v]) => ({
+    name: name.toUpperCase(), value: parseFloat(v.cost.toFixed(4)), fill: COLORS[name] || '#888'
+  })).filter(d => d.value > 0);
+
+  const pct = budget ? budget.percent_used : 0;
+  const barColor = pct > 80 ? '#ff4757' : pct > 60 ? '#ffd166' : '#00d4ff';
+
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'page-header' },
+      React.createElement('div', { className: 'page-title' }, 'System Overview'),
+      React.createElement('div', { className: 'page-sub' }, '30-day rolling statistics')
+    ),
+
+    React.createElement('div', { className: 'grid-4' },
+      StatCard('TOTAL SPEND', `$${summary?.total_cost_usd?.toFixed(4) || '0.0000'}`, '30 days', 'stat-accent'),
+      StatCard('REQUESTS', summary?.total_requests || 0, 'total calls', ''),
+      StatCard('TODAY USED', `${budget?.percent_used || 0}%`, 'of daily budget', pct > 80 ? 'stat-red' : 'stat-green'),
+      StatCard('EST. SAVINGS', `$${summary?.savings_vs_gpt4?.toFixed(2) || '0.00'}`, 'vs GPT-4 pricing', 'stat-green'),
+    ),
+
+    React.createElement('div', { className: 'grid-2' },
+      // Budget gauge
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Daily Budget'),
+        React.createElement('div', { style: { marginBottom: 8 } },
+          React.createElement('span', { className: 'stat-value' },
+            `$${budget?.daily_spend_usd?.toFixed(4) || '0.0000'}`
+          ),
+          React.createElement('span', { style: { color: 'var(--muted)', fontSize: 12, marginLeft: 8 } },
+            `/ $${budget?.daily_budget_usd || 0}`
+          )
+        ),
+        React.createElement('div', { className: 'progress-wrap' },
+          React.createElement('div', { className: 'progress-bar' },
+            React.createElement('div', {
+              className: 'progress-fill',
+              style: { width: `${Math.min(100, pct)}%`, background: barColor }
+            })
+          )
+        ),
+        React.createElement('div', { className: 'stat-sub', style: { marginTop: 8 } },
+          `$${budget?.remaining_usd?.toFixed(4) || '0.0000'} remaining today`
+        )
+      ),
+
+      // Provider breakdown pie
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Cost by Provider'),
+        pieData.length > 0
+          ? React.createElement('div', { className: 'chart-container' },
+              React.createElement(ResponsiveContainer, { width: '100%', height: '100%' },
+                React.createElement(PieChart, null,
+                  React.createElement(Pie, {
+                    data: pieData, cx: '50%', cy: '50%',
+                    innerRadius: 50, outerRadius: 80,
+                    dataKey: 'value', nameKey: 'name'
+                  },
+                    pieData.map((entry, i) =>
+                      React.createElement(Cell, { key: i, fill: entry.fill })
+                    )
+                  ),
+                  React.createElement(Tooltip, {
+                    contentStyle: { background: '#0d1520', border: '1px solid #1a2a3a', fontSize: 11 },
+                    formatter: (v) => [`$${v}`, 'Cost']
+                  }),
+                  React.createElement(Legend, { wrapperStyle: { fontSize: 10 } })
+                )
+              )
+            )
+          : React.createElement('div', { className: 'loading' }, 'No data yet')
+      )
+    ),
+
+    // Provider stats table
+    React.createElement('div', { className: 'card' },
+      React.createElement('div', { className: 'section-title' }, 'Provider Breakdown'),
+      React.createElement('div', { className: 'table-wrap' },
+        React.createElement('table', null,
+          React.createElement('thead', null,
+            React.createElement('tr', null,
+              ['Provider','Requests','Tokens','Cost','Avg Cost/Req'].map(h =>
+                React.createElement('th', { key: h }, h)
+              )
+            )
+          ),
+          React.createElement('tbody', null,
+            Object.entries(providers).map(([name, v]) =>
+              React.createElement('tr', { key: name },
+                React.createElement('td', null,
+                  React.createElement('span', { className: `badge badge-${name}` }, name)
+                ),
+                React.createElement('td', null, v.requests),
+                React.createElement('td', null, v.tokens?.toLocaleString() || 0),
+                React.createElement('td', null, `$${v.cost.toFixed(4)}`),
+                React.createElement('td', null,
+                  v.requests > 0 ? `$${(v.cost / v.requests).toFixed(5)}` : '—'
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+function StatCard(label, value, sub, cls) {
+  return React.createElement('div', { className: 'card', key: label },
+    React.createElement('div', { className: 'stat-label' }, label),
+    React.createElement('div', { className: `stat-value ${cls}` }, value),
+    React.createElement('div', { className: 'stat-sub' }, sub)
+  );
+}
+
+// ── Budget History ─────────────────────────────────────────────────────────────
+function BudgetPage() {
+  const [history, setHistory] = useState([]);
+  const [days, setDays] = useState(7);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    apiFetch(`/api/budget/history?days=${days}`)
+      .then(d => { setHistory(d.usage || []); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [days]);
+
+  // Aggregate by date
+  const byDate = {};
+  history.forEach(r => {
+    if (!byDate[r.date]) byDate[r.date] = { date: r.date, total: 0, ollama: 0, anthropic: 0, gemini: 0, perplexity: 0 };
+    byDate[r.date][r.provider] = (byDate[r.date][r.provider] || 0) + r.cost;
+    byDate[r.date].total += r.cost;
+  });
+  const chartData = Object.values(byDate).sort((a,b) => a.date.localeCompare(b.date));
+
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'page-header' },
+      React.createElement('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } },
+        React.createElement('div', null,
+          React.createElement('div', { className: 'page-title' }, 'Budget & Usage'),
+          React.createElement('div', { className: 'page-sub' }, 'Cost tracking across all providers')
+        ),
+        React.createElement('div', { style: { display: 'flex', gap: 8 } },
+          [7, 14, 30].map(d =>
+            React.createElement('button', {
+              key: d, className: `btn ${days === d ? 'btn-primary' : 'btn-ghost'}`,
+              onClick: () => setDays(d)
+            }, `${d}D`)
+          )
+        )
+      )
+    ),
+
+    loading ? React.createElement('div', { className: 'loading' },
+      React.createElement('div', { className: 'spinner' }), 'LOADING...'
+    ) : React.createElement('div', null,
+      React.createElement('div', { className: 'card', style: { marginBottom: 24 } },
+        React.createElement('div', { className: 'section-title' }, `Daily Spend — Last ${days} Days`),
+        React.createElement('div', { style: { height: 220 } },
+          React.createElement(ResponsiveContainer, { width: '100%', height: '100%' },
+            React.createElement(BarChart, { data: chartData, margin: { top: 4, right: 8, left: -20, bottom: 0 } },
+              React.createElement(CartesianGrid, { strokeDasharray: '3 3', stroke: '#1a2a3a' }),
+              React.createElement(XAxis, { dataKey: 'date', tick: { fill: '#4a6278', fontSize: 10 }, tickLine: false }),
+              React.createElement(YAxis, { tick: { fill: '#4a6278', fontSize: 10 }, tickLine: false }),
+              React.createElement(Tooltip, {
+                contentStyle: { background: '#0d1520', border: '1px solid #1a2a3a', fontSize: 11 },
+                formatter: (v, n) => [`$${v.toFixed(5)}`, n]
+              }),
+              ['ollama','gemini','perplexity','anthropic'].map(p =>
+                React.createElement(Bar, { key: p, dataKey: p, stackId: 'a', fill: COLORS[p], name: p })
+              )
+            )
+          )
+        )
+      ),
+
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Usage Log'),
+        React.createElement('div', { className: 'table-wrap' },
+          React.createElement('table', null,
+            React.createElement('thead', null,
+              React.createElement('tr', null,
+                ['Date','Provider','Model','Prompt Tok','Compl. Tok','Cost','Req'].map(h =>
+                  React.createElement('th', { key: h }, h)
+                )
+              )
+            ),
+            React.createElement('tbody', null,
+              history.slice(0, 50).map((r, i) =>
+                React.createElement('tr', { key: i },
+                  React.createElement('td', null, r.date),
+                  React.createElement('td', null, React.createElement('span', { className: `badge badge-${r.provider}` }, r.provider)),
+                  React.createElement('td', null, r.model),
+                  React.createElement('td', null, r.prompt_tokens?.toLocaleString()),
+                  React.createElement('td', null, r.completion_tokens?.toLocaleString()),
+                  React.createElement('td', null, `$${r.cost?.toFixed(5)}`),
+                  React.createElement('td', null, r.requests)
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+// ── Providers ─────────────────────────────────────────────────────────────────
+function ProvidersPage() {
+  const [providers, setProviders] = useState([]);
+  const [editing, setEditing] = useState({});
+  const [saved, setSaved] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    apiFetch('/api/admin/providers')
+      .then(d => { setProviders(d.providers || []); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, []);
+
+  async function save(provider, data) {
+    try {
+      await apiFetch(`/api/admin/providers/${provider}`, {
+        method: 'PUT',
+        body: JSON.stringify(data)
+      });
+      setSaved(provider);
+      setTimeout(() => setSaved(null), 2000);
+    } catch(e) {
+      alert('Save failed: ' + e.message);
+    }
+  }
+
+  if (loading) return React.createElement('div', { className: 'loading' },
+    React.createElement('div', { className: 'spinner' }), 'LOADING...'
+  );
+
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'page-header' },
+      React.createElement('div', { className: 'page-title' }, 'Provider Configuration'),
+      React.createElement('div', { className: 'page-sub' }, 'Configure API keys and endpoints for each LLM provider')
+    ),
+    React.createElement('div', { className: 'grid-2' },
+      providers.map(p => {
+        const key = editing[p.provider]?.api_key ?? '';
+        const url = editing[p.provider]?.base_url ?? p.base_url ?? '';
+        const enabled = editing[p.provider]?.enabled ?? Boolean(p.enabled);
+
+        return React.createElement('div', { className: 'provider-card', key: p.provider },
+          React.createElement('div', { className: 'provider-header' },
+            React.createElement('div', null,
+              React.createElement('div', { className: 'provider-name' }, p.provider),
+              React.createElement('span', { className: `badge badge-${p.provider}`, style: { marginTop: 4 } },
+                p.api_key_set ? 'KEY SET' : 'NO KEY'
+              )
+            ),
+            React.createElement('button', {
+              className: `toggle ${enabled ? 'on' : ''}`,
+              onClick: () => setEditing(e => ({
+                ...e,
+                [p.provider]: { ...e[p.provider], enabled: !enabled, base_url: url, api_key: key }
+              }))
+            })
+          ),
+
+          saved === p.provider && React.createElement('div', { className: 'alert alert-success' }, '✓ Saved'),
+
+          p.provider !== 'ollama' && React.createElement('div', { className: 'form-group' },
+            React.createElement('label', { className: 'form-label' }, 'API Key'),
+            React.createElement('input', {
+              type: 'password',
+              className: 'form-input',
+              placeholder: p.api_key_set ? '••••••••••••' : 'sk-...',
+              value: key,
+              onChange: e => setEditing(ed => ({
+                ...ed,
+                [p.provider]: { ...ed[p.provider], api_key: e.target.value, base_url: url, enabled }
+              }))
+            })
+          ),
+
+          React.createElement('div', { className: 'form-group' },
+            React.createElement('label', { className: 'form-label' }, 'Base URL'),
+            React.createElement('input', {
+              type: 'text',
+              className: 'form-input',
+              value: url || p.base_url || '',
+              onChange: e => setEditing(ed => ({
+                ...ed,
+                [p.provider]: { ...ed[p.provider], base_url: e.target.value, api_key: key, enabled }
+              }))
+            })
+          ),
+
+          React.createElement('button', {
+            className: 'btn btn-primary',
+            style: { width: '100%' },
+            onClick: () => save(p.provider, {
+              api_key: key || undefined,
+              base_url: url || p.base_url,
+              enabled
+            })
+          }, 'Save Provider')
+        );
+      })
+    )
+  );
+}
+
+// ── API Keys ──────────────────────────────────────────────────────────────────
+function KeysPage() {
+  const [keys, setKeys] = useState([]);
+  const [newKey, setNewKey] = useState(null);
+  const [form, setForm] = useState({ name: '', daily_budget: 1.0 });
+  const [loading, setLoading] = useState(true);
+
+  const load = () => apiFetch('/api/admin/keys')
+    .then(d => { setKeys(d.keys || []); setLoading(false); })
+    .catch(() => setLoading(false));
+
+  useEffect(() => { load(); }, []);
+
+  async function create() {
+    if (!form.name) return;
+    try {
+      const r = await apiFetch('/api/admin/keys', {
+        method: 'POST',
+        body: JSON.stringify(form)
+      });
+      setNewKey(r.key);
+      setForm({ name: '', daily_budget: 1.0 });
+      load();
+    } catch(e) { alert('Error: ' + e.message); }
+  }
+
+  async function del(id) {
+    if (!confirm('Deactivate this key?')) return;
+    await apiFetch(`/api/admin/keys/${id}`, { method: 'DELETE' });
+    load();
+  }
+
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'page-header' },
+      React.createElement('div', { className: 'page-title' }, 'API Key Management'),
+      React.createElement('div', { className: 'page-sub' }, 'Create and manage user/team API keys with per-key budgets')
+    ),
+
+    React.createElement('div', { className: 'grid-2' },
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Create New Key'),
+        newKey && React.createElement('div', null,
+          React.createElement('div', { className: 'alert alert-success' }, '✓ Key created — copy it now, it will not be shown again'),
+          React.createElement('div', { className: 'key-display' }, newKey),
+          React.createElement('button', { className: 'btn btn-ghost', style: { marginBottom: 16 },
+            onClick: () => { navigator.clipboard.writeText(newKey); }
+          }, '⎘ Copy to Clipboard')
+        ),
+        React.createElement('div', { className: 'form-group' },
+          React.createElement('label', { className: 'form-label' }, 'Key Name / Team'),
+          React.createElement('input', {
+            type: 'text', className: 'form-input',
+            placeholder: 'e.g. dev-team, production, john-doe',
+            value: form.name,
+            onChange: e => setForm(f => ({ ...f, name: e.target.value }))
+          })
+        ),
+        React.createElement('div', { className: 'form-group' },
+          React.createElement('label', { className: 'form-label' }, 'Daily Budget (USD)'),
+          React.createElement('input', {
+            type: 'number', className: 'form-input',
+            step: '0.25', min: '0',
+            value: form.daily_budget,
+            onChange: e => setForm(f => ({ ...f, daily_budget: parseFloat(e.target.value) }))
+          })
+        ),
+        React.createElement('button', { className: 'btn btn-primary', onClick: create }, 'Generate Key')
+      ),
+
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Dashboard API Key'),
+        React.createElement('div', { style: { fontSize: 11, color: 'var(--muted)', marginBottom: 12 } },
+          'Set the key used by this dashboard to authenticate with the API'
+        ),
+        React.createElement('input', {
+          type: 'text', className: 'form-input',
+          defaultValue: localStorage.getItem('router_api_key') || 'sk-router-admin-key',
+          onChange: e => localStorage.setItem('router_api_key', e.target.value)
+        }),
+        React.createElement('div', { className: 'alert alert-info', style: { marginTop: 12 } },
+          'Change takes effect on next page load'
+        )
+      )
+    ),
+
+    React.createElement('div', { className: 'card' },
+      React.createElement('div', { className: 'section-title' }, 'Active Keys'),
+      loading
+        ? React.createElement('div', { className: 'loading' }, React.createElement('div', { className: 'spinner' }), 'LOADING...')
+        : React.createElement('table', null,
+            React.createElement('thead', null,
+              React.createElement('tr', null,
+                ['ID','Name','Daily Budget','Status','Created',''].map(h =>
+                  React.createElement('th', { key: h }, h)
+                )
+              )
+            ),
+            React.createElement('tbody', null,
+              keys.map(k =>
+                React.createElement('tr', { key: k.id },
+                  React.createElement('td', null, k.id),
+                  React.createElement('td', null, k.name),
+                  React.createElement('td', null, `$${k.daily_budget}/day`),
+                  React.createElement('td', null,
+                    React.createElement('span', { className: 'badge', style: k.active ? { background: 'rgba(0,255,157,0.1)', color: '#00ff9d' } : { background: 'rgba(255,71,87,0.1)', color: '#ff4757' } },
+                      k.active ? 'ACTIVE' : 'INACTIVE'
+                    )
+                  ),
+                  React.createElement('td', null, k.created_at?.split('T')[0]),
+                  React.createElement('td', null,
+                    k.active && React.createElement('button', {
+                      className: 'btn btn-danger',
+                      style: { padding: '4px 10px', fontSize: 10 },
+                      onClick: () => del(k.id)
+                    }, 'Revoke')
+                  )
+                )
+              )
+            )
+          )
+    )
+  );
+}
+
+// ── Test Router ────────────────────────────────────────────────────────────────
+function TestPage() {
+  const [prompt, setPrompt] = useState('');
+  const [model, setModel] = useState('');
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function run() {
+    if (!prompt.trim()) return;
+    setLoading(true); setResult(null); setError(null);
+    try {
+      const key = localStorage.getItem('router_api_key') || 'sk-router-admin-key';
+      const body = {
+        messages: [{ role: 'user', content: prompt }],
+        ...(model ? { model } : {})
+      };
+      const start = Date.now();
+      const res = await fetch(`${API_BASE}/v1/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      const elapsed = Date.now() - start;
+      setResult({ ...data, elapsed });
+    } catch(e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return React.createElement('div', null,
+    React.createElement('div', { className: 'page-header' },
+      React.createElement('div', { className: 'page-title' }, 'Test Routing'),
+      React.createElement('div', { className: 'page-sub' }, 'Send a test prompt and see which provider was selected')
+    ),
+
+    React.createElement('div', { className: 'card', style: { marginBottom: 24 } },
+      React.createElement('div', { className: 'form-group' },
+        React.createElement('label', { className: 'form-label' }, 'Prompt'),
+        React.createElement('textarea', {
+          className: 'form-input',
+          rows: 4,
+          placeholder: 'Enter a prompt... Try: "What is the latest news today?" or "Explain TCP/IP handshake" or anything with "confidential"',
+          value: prompt,
+          onChange: e => setPrompt(e.target.value),
+          style: { resize: 'vertical' }
+        })
+      ),
+      React.createElement('div', { className: 'form-group' },
+        React.createElement('label', { className: 'form-label' }, 'Force Model (optional)'),
+        React.createElement('input', {
+          type: 'text', className: 'form-input',
+          placeholder: 'e.g. claude-haiku-4-5, gemini-2.0-flash, llama3.2:3b',
+          value: model,
+          onChange: e => setModel(e.target.value)
+        })
+      ),
+      React.createElement('button', {
+        className: 'btn btn-primary',
+        onClick: run,
+        disabled: loading || !prompt.trim()
+      }, loading ? '▷ ROUTING...' : '▷ Send Request')
+    ),
+
+    error && React.createElement('div', { className: 'alert alert-error' }, '✗ ' + error),
+
+    result && React.createElement('div', null,
+      React.createElement('div', { className: 'grid-3', style: { marginBottom: 16 } },
+        StatCard('ROUTED TO', result.x_router?.provider?.toUpperCase() || '—', result.model, `badge-${result.x_router?.provider}`),
+        StatCard('COST', `$${result.x_router?.cost_usd?.toFixed(6) || '0'}`, 'this request', 'stat-accent'),
+        StatCard('LATENCY', `${result.elapsed}ms`, 'end-to-end', 'stat-yellow'),
+      ),
+      React.createElement('div', { className: 'card' },
+        React.createElement('div', { className: 'section-title' }, 'Response'),
+        React.createElement('div', {
+          style: {
+            background: 'var(--bg)',
+            border: '1px solid var(--border)',
+            borderRadius: 4,
+            padding: 16,
+            fontSize: 12,
+            lineHeight: 1.7,
+            whiteSpace: 'pre-wrap',
+            color: 'var(--text)',
+            maxHeight: 400,
+            overflowY: 'auto'
+          }
+        }, result.choices?.[0]?.message?.content || 'No response')
+      )
+    )
+  );
+}
+
+// ── App ────────────────────────────────────────────────────────────────────────
+function App() {
+  const [page, setPage] = useState('dashboard');
+  const pages = { dashboard: Dashboard, budget: BudgetPage, providers: ProvidersPage, keys: KeysPage, test: TestPage };
+  const Page = pages[page] || Dashboard;
+
+  return React.createElement('div', { className: 'layout' },
+    React.createElement(Nav, { page, setPage }),
+    React.createElement('main', { className: 'main' },
+      React.createElement(Page)
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+</body>
+</html>
